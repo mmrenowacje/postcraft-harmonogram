@@ -1,0 +1,36 @@
+name: PostCraft harmonogram
+
+# Co 5 minut wywołuje opublikowaną aplikację, żeby serwer miał moc obliczeniową
+# na zaplanowane publikacje i serie Autopilota, nawet gdy panel jest zamknięty.
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+concurrency:
+  group: postcraft-tick
+  cancel-in-progress: false
+
+jobs:
+  tick:
+    runs-on: ubuntu-latest
+    timeout-minutes: 7
+    steps:
+      - name: Uruchom zaplanowane zadania
+        run: |
+          curl -sS -X POST --max-time 285 -w "\nHTTP %{http_code} w %{time_total}s\n" \
+            https://generator-postow-facebook.replit.app/api/worker/tick || echo "Brak odpowiedzi; kolejna próba za 5 minut."
+      - uses: actions/checkout@v4
+      - name: Nie pozwól GitHubowi wyłączyć harmonogramu po 60 dniach
+        run: |
+          if [ $(( $(date +%s) - $(git log -1 --format=%ct) )) -gt 2592000 ]; then
+            git config user.name "postcraft-harmonogram"
+            git config user.email "actions@users.noreply.github.com"
+            date -u > ostatnie-odswiezenie.txt
+            git add ostatnie-odswiezenie.txt
+            git commit -m "Miesięczne odświeżenie harmonogramu"
+            git push
+          fi
